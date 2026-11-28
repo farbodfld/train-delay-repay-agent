@@ -1,0 +1,11 @@
+{
+  "train_found": true,
+  "origin": "Colchester",
+  "destination": "London Liverpool Street",
+  "scheduled_departure": "08:02",
+  "scheduled_arrival": "08:58",
+  "actual_arrival": "09:32",
+  "delay_minutes": 34,
+  "cancelled": false,
+  "source_url": "demo/delay.json (DEMO_MODE)"
+}

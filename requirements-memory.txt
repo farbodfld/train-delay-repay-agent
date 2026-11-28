@@ -1,0 +1,3 @@
+# Optional: only needed when USE_COGNEE=true
+-r requirements.txt
+cognee>=1.6

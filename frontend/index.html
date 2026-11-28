@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DelayBack — your train was late, here's your money</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#5f6b76; --line:#e3e7eb; --bg:#f6f7f9; --card:#fff; --accent:#0b6e4f; --warn:#b54708; --bad:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:20px 24px; border-bottom:1px solid var(--line); background:var(--card); display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:20px; margin:0; } header span { color:var(--muted); font-size:14px; }
+  .badge { margin-left:auto; font-size:12px; padding:3px 10px; border-radius:99px; background:#eef4ff; color:#3538cd; }
+  main { max-width:880px; margin:24px auto; padding:0 16px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
+  .card h2 { font-size:15px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 12px; }
+  .row { display:flex; gap:24px; flex-wrap:wrap; align-items:baseline; }
+  .big { font-size:28px; font-weight:650; }
+  .muted { color:var(--muted); font-size:14px; }
+  button, a.btn { font:inherit; border:0; border-radius:8px; padding:10px 18px; cursor:pointer; background:var(--accent); color:#fff; text-decoration:none; display:inline-block; }
+  button.secondary { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  .actions { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  .status { font-weight:600; } .ok { color:var(--accent); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  ul.fields { columns:2; margin:8px 0 0; padding-left:18px; font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; } td, th { text-align:left; padding:8px 4px; border-bottom:1px solid var(--line); }
+  .hidden { display:none; }
+  .spinner { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin 1s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #voice { min-height:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DelayBack</h1><span>Late train? We claim your Delay Repay. You only press Submit.</span>
+  <span id="mode" class="badge"></span>
+</header>
+<main>
+  <section class="card" id="journeyCard">
+    <h2>Your commute</h2>
+    <div class="row">
+      <div class="big" id="route">…</div>
+    </div>
+    <div class="muted" id="journeyMeta"></div>
+    <div class="actions"><button id="checkBtn">Check now</button></div>
+  </section>
+
+  <section class="card hidden" id="delayCard">
+    <h2>Delay check</h2>
+    <div id="delayBody"></div>
+    <div class="actions hidden" id="decideActions">
+      <button id="yesBtn">Yes, fill the claim for me</button>
+      <button class="secondary" id="noBtn">No thanks</button>
+    </div>
+    <div id="voice"></div>
+  </section>
+
+  <section class="card hidden" id="claimCard">
+    <h2>Claim form</h2>
+    <div id="claimBody"></div>
+    <div class="actions" id="claimActions"></div>
+  </section>
+
+  <section class="card">
+    <h2>Claim history</h2>
+    <table><thead><tr><th>Date</th><th>Delay</th><th>Owed</th><th>Status</th></tr></thead><tbody id="history"></tbody></table>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let caseId = null, poller = null;
+const STATUS_TEXT = {
+  checking: "Checking live train times…", delayed: "Delayed — you can claim", not_eligible: "Nothing to claim",
+  check_failed: "Check failed", filling: "Agent is filling the form…", ready_for_review: "Form filled — ready for you",
+  needs_attention: "Form filled — needs your attention", fill_failed: "Agent could not fill the form",
+  handed_to_user: "Handed to you to submit", declined: "Declined",
+};
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+  return res.json();
+}
+
+async function loadState() {
+  const s = await api("/api/state");
+  const j = s.journey;
+  $("route").textContent = `${j.origin} → ${j.destination}`;
+  $("journeyMeta").textContent = `${j.operator} · ${j.scheduled_departure} on ${j.date} · ${j.ticket_type} (${j.ticket_format}) · £${j.ticket_price_gbp.toFixed(2)}`;
+  $("mode").textContent = (s.demo_mode ? "DEMO MODE" : "LIVE") + (s.live_agent ? " · H agent on" : " · H agent simulated");
+  renderHistory(s.history);
+}
+
+function renderHistory(items) {
+  $("history").innerHTML = items.map(c => `<tr><td>${c.journey?.date || ""}</td><td>${c.delay ? c.delay.delay_minutes + " min" : "—"}</td>
+    <td>${c.compensation ? "£" + c.compensation.amount_gbp.toFixed(2) : "—"}</td><td>${STATUS_TEXT[c.status] || c.status}</td></tr>`).join("")
+    || `<tr><td colspan="4" class="muted">No claims yet</td></tr>`;
+}
+
+function watchLink(url, label) { return url ? `<a class="btn" href="${url}" target="_blank" rel="noopener">${label}</a>` : ""; }
+
+function render(c) {
+  const busy = ["checking", "filling"].includes(c.status);
+  $("delayCard").classList.remove("hidden");
+  if (c.delay) {
+    const d = c.delay, comp = c.compensation;
+    $("delayBody").innerHTML = `<div class="row"><div class="big ${d.delay_minutes >= 15 ? "warn" : "ok"}">${d.delay_minutes} min late</div>
+      <div>Due ${d.scheduled_arrival} · arrived ${d.actual_arrival || "—"}</div></div>
+      <p>${comp.eligible ? `You're owed about <b>£${comp.amount_gbp.toFixed(2)}</b> (${comp.percent}% of your ticket). ${comp.days_left_to_claim} days left to claim.` : "Not eligible for Delay Repay."}</p>
+      <div class="muted">Source: ${c.delay_source === "live" ? "H agent on Realtime Trains" : "demo data"}</div>`;
+  } else {
+    $("delayBody").innerHTML = `<span class="status">${busy ? '<span class="spinner"></span>' : ""}${STATUS_TEXT[c.status] || c.status}</span>
+      ${c.check_view_url ? " " + watchLink(c.check_view_url, "Watch the agent") : ""}${c.error ? `<p class="bad">${c.error}</p>` : ""}`;
+  }
+  $("decideActions").classList.toggle("hidden", c.status !== "delayed");
+  if (c.status === "delayed") window.dispatchEvent(new CustomEvent("delay-detected", { detail: c }));
+
+  const claimStates = ["filling", "ready_for_review", "needs_attention", "fill_failed", "handed_to_user"];
+  $("claimCard").classList.toggle("hidden", !claimStates.includes(c.status));
+  if (claimStates.includes(c.status)) {
+    const f = c.form;
+    let html = `<p class="status ${c.status === "fill_failed" ? "bad" : c.status === "needs_attention" ? "warn" : "ok"}">${busy ? '<span class="spinner"></span>' : ""}${STATUS_TEXT[c.status]}</p>`;
+    if (f) {
+      html += `<div class="muted">Stopped on: ${f.current_step} · Compensation: ${f.compensation_method || "—"}</div>
+        <ul class="fields">${f.fields_filled.map(x => `<li>${x}</li>`).join("")}</ul>
+        ${f.blocker ? `<p class="warn">Blocker: ${f.blocker}</p>` : ""}
+        ${f.left_for_user.length ? `<p><b>Left for you:</b> ${f.left_for_user.join(" · ")}</p>` : ""}`;
+    }
+    if (c.message) html += `<p>${c.message}</p>`;
+    if (c.error) html += `<p class="bad">${c.error}</p>`;
+    html += `<p class="muted">DelayBack never submits a claim. You check the form and press Submit yourself.</p>`;
+    $("claimBody").innerHTML = html;
+    let actions = watchLink(c.agent_view_url, c.status === "filling" ? "Watch the agent live" : "Open the filled form");
+    if (["ready_for_review", "needs_attention"].includes(c.status)) actions += ` <button id="approveBtn">Looks good — I'll submit it</button>`;
+    if (c.fill_mode === "simulated") actions += ` <span class="muted">(simulated: no HAI_API_KEY)</span>`;
+    $("claimActions").innerHTML = actions;
+    const a = $("approveBtn"); if (a) a.onclick = () => act("/approve");
+  }
+  if (!busy) { clearInterval(poller); poller = null; $("checkBtn").disabled = false; loadState(); }
+}
+
+async function poll() { if (caseId) render(await api(`/status/${caseId}`)); }
+function startPolling() { clearInterval(poller); poller = setInterval(poll, 2000); poll(); }
+
+async function act(path) {
+  try { await api(path, { id: caseId }); startPolling(); } catch (e) { alert(e.message); }
+}
+
+$("checkBtn").onclick = async () => {
+  $("checkBtn").disabled = true; $("claimCard").classList.add("hidden");
+  const r = await api("/check", {}); caseId = r.id; startPolling();
+};
+$("yesBtn").onclick = () => act("/claim");
+$("noBtn").onclick = () => act("/decline");
+
+// Used by the voice agent (step 5): approve_claim / decline_claim client tools call these.
+window.DelayBack = { approve: () => act("/claim"), decline: () => act("/decline"), currentCase: () => caseId };
+loadState();
+
+// ---- Voice (step 5). Modes from /api/voice-config: ElevenLabs agent, ElevenLabs TTS, or the browser's own voice.
+let voiceCfg = { mode: "browser" }, announced = new Set();
+api("/api/voice-config").then(c => voiceCfg = c).catch(() => {});
+
+function announcement(c) {
+  const j = c.journey, d = c.delay, comp = c.compensation;
+  return `Your ${j.scheduled_departure} from ${j.origin} arrived ${d.delay_minutes} minutes late. ` +
+         `You're owed about ${comp.amount_gbp.toFixed(2)} pounds. Shall I fill in the claim for you?`;
+}
+
+function mountVoiceAgent(c) {
+  const j = c.journey, d = c.delay, comp = c.compensation;
+  const vars = { origin: j.origin, destination: j.destination, departure_time: j.scheduled_departure,
+                 delay_minutes: String(d.delay_minutes), amount_gbp: comp.amount_gbp.toFixed(2), case_id: c.id };
+  $("voice").innerHTML = "";
+  const el = document.createElement("elevenlabs-convai");
+  el.setAttribute("agent-id", voiceCfg.agent_id);
+  el.setAttribute("dynamic-variables", JSON.stringify(vars));
+  el.addEventListener("elevenlabs-convai:call", (event) => {
+    event.detail.config.clientTools = {
+      approve_claim: async () => { await window.DelayBack.approve(); return "OK, the agent is filling the claim form now. The user will check it and press Submit."; },
+      decline_claim: async () => { await window.DelayBack.decline(); return "OK, no claim."; },
+    };
+  });
+  $("voice").appendChild(el);
+  if (!document.getElementById("convai-script")) {
+    const s = document.createElement("script");
+    s.id = "convai-script"; s.src = "https://unpkg.com/@elevenlabs/convai-widget-embed"; s.async = true;
+    document.body.appendChild(s);
+  }
+}
+
+async function speak(text) {
+  if (voiceCfg.mode === "tts") {
+    try {
+      const r = await fetch("/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      if (r.ok) { const a = new Audio(URL.createObjectURL(await r.blob())); await a.play(); return; }
+    } catch (e) { /* fall through to the browser voice */ }
+  }
+  if ("speechSynthesis" in window) {
+    const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+}
+
+window.addEventListener("delay-detected", (e) => {
+  const c = e.detail;
+  if (announced.has(c.id)) return;
+  announced.add(c.id);
+  if (voiceCfg.mode === "agent") return mountVoiceAgent(c);
+  const text = announcement(c);
+  $("voice").innerHTML = `<p class="muted">🔊 “${text}” <button class="secondary" id="replay">Play again</button></p>`;
+  $("replay").onclick = () => speak(text);
+  speak(text);
+});
+</script>
+</body>
+</html>
