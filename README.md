@@ -1,4 +1,4 @@
-# Train Delay Repay agent 🚆💷
+# Train-Delay Repay agent 🚆💷
 
 **Your train was late. DelayBack notices, tells you, and fills in the Delay Repay claim for you. You only check it and press Submit.**
 
