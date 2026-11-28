@@ -1,11 +1,11 @@
 {
   "profile": {
-    "title": "Mx",
-    "full_name": "Alex Testuser",
-    "email": "alex.testuser@example.com",
+    "title": "Mr",
+    "full_name": "Oliver Bennett",
+    "email": "oliver.bennett.demo@example.com",
     "phone": null,
     "postcode": "CO4 3SQ",
-    "address_line1": "1 Demo Street",
+    "address_line1": "Wivenhoe Park",
     "city": "Colchester",
     "country": "United Kingdom",
     "compensation_preference": "Rail travel voucher (never bank details)"
@@ -16,17 +16,18 @@
       "operator": "Greater Anglia",
       "origin": "Colchester",
       "destination": "London Liverpool Street",
-      "date": "AUTO_YESTERDAY",
-      "scheduled_departure": "08:02",
-      "scheduled_arrival": "08:58",
+      "date": "2026-11-16",
+      "scheduled_departure": "20:00",
+      "scheduled_arrival": "20:47",
       "ticket_type": "Anytime Day Single",
       "ticket_format": "Mobile e-ticket",
-      "ticket_reference": "DEMO1234567",
+      "ticket_reference": "OB482917365",
       "ticket_price_gbp": 42.5,
       "payment_method": "Debit/credit card",
       "origin_crs": "COL",
       "destination_crs": "LST",
-      "ticket_image": "sample_eticket.png"
+      "ticket_image": "sample_eticket.png",
+      "note": "Real train: Greater Anglia 1P63 19:00 Norwich -> London Liverpool Street, Mon 16 Nov 2026. Passenger is fictional."
     }
   ]
 }

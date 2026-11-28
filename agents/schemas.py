@@ -31,6 +31,7 @@ class Journey(BaseModel):
     ticket_reference: str
     ticket_price_gbp: float
     payment_method: str = "Debit/credit card"
+    note: Optional[str] = None
     ticket_image: Optional[str] = Field(default=None, description="Path of the e-ticket screenshot, under demo/")
 
 

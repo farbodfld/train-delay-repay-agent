@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DelayBack — your train was late, here's your money</title>
 <style>
-  :root { --ink:#1b1f24; --muted:#5f6b76; --line:#e3e7eb; --bg:#f6f7f9; --card:#fff; --accent:#0b6e4f; --warn:#b54708; --bad:#b42318; }
+  :root { --ink:#1b1f24; --muted:#5f6b76; --line:#e3e7eb; --bg:#f6f7f9; --card:#fff; --accent:#0b6e4f; --accent-soft:#e7f3ee; --warn:#b54708; --bad:#b42318; }
   * { box-sizing:border-box; }
   body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
   header { padding:20px 24px; border-bottom:1px solid var(--line); background:var(--card); display:flex; align-items:center; gap:12px; }
   header h1 { font-size:20px; margin:0; } header span { color:var(--muted); font-size:14px; }
   .badge { margin-left:auto; font-size:12px; padding:3px 10px; border-radius:99px; background:#eef4ff; color:#3538cd; }
-  main { max-width:880px; margin:24px auto; padding:0 16px; display:grid; gap:16px; }
+  main { max-width:1080px; margin:24px auto; padding:0 16px; display:grid; grid-template-columns: 1.1fr 1fr; gap:16px; align-items:start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .col { display:grid; gap:16px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
   .card h2 { font-size:15px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 12px; }
   .row { display:flex; gap:24px; flex-wrap:wrap; align-items:baseline; }
@@ -20,85 +22,130 @@
   button, a.btn { font:inherit; border:0; border-radius:8px; padding:10px 18px; cursor:pointer; background:var(--accent); color:#fff; text-decoration:none; display:inline-block; }
   button.secondary { background:#fff; color:var(--ink); border:1px solid var(--line); }
   button:disabled { opacity:.5; cursor:default; }
-  .actions { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  .actions { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; align-items:center; }
   .status { font-weight:600; } .ok { color:var(--accent); } .warn { color:var(--warn); } .bad { color:var(--bad); }
   ul.fields { columns:2; margin:8px 0 0; padding-left:18px; font-size:14px; }
   table { width:100%; border-collapse:collapse; font-size:14px; } td, th { text-align:left; padding:8px 4px; border-bottom:1px solid var(--line); }
-  .hidden { display:none; }
+  .hidden { display:none !important; }
   .spinner { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin 1s linear infinite; vertical-align:-2px; margin-right:6px; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  #voice { min-height:0; }
+  .pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(11,110,79,.35); } 50% { box-shadow:0 0 0 14px rgba(11,110,79,0); } }
+
+  /* Voice-first assistant */
+  #assistant { position:sticky; top:16px; }
+  .talk { display:flex; flex-direction:column; align-items:center; gap:10px; padding:8px 0 16px; border-bottom:1px solid var(--line); }
+  #talkBtn { width:120px; height:120px; border-radius:50%; font-size:15px; font-weight:600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; transition:background .2s; }
+  #talkBtn svg { width:34px; height:34px; }
+  #talkBtn.live { background:var(--bad); }
+  #talkState { font-size:14px; color:var(--muted); min-height:21px; }
+  #transcript { height:300px; overflow-y:auto; padding:12px 2px; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:85%; padding:8px 12px; border-radius:12px; font-size:15px; }
+  .msg.ai { background:var(--accent-soft); align-self:flex-start; border-bottom-left-radius:4px; }
+  .msg.user { background:#eef1f4; align-self:flex-end; border-bottom-right-radius:4px; }
+  .msg.app { align-self:center; background:none; color:var(--muted); font-size:13px; text-align:center; }
+  .chatbar { display:flex; gap:8px; border-top:1px solid var(--line); padding-top:12px; }
+  .chatbar input { flex:1; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
+  .quick { display:flex; gap:8px; margin-top:8px; }
+  .quick button { padding:6px 14px; font-size:14px; }
+  .highlight { outline:3px solid var(--warn); outline-offset:3px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>DelayBack</h1><span>Late train? We claim your Delay Repay. You only press Submit.</span>
+  <h1>DelayBack</h1><span>Late train? Just talk to us. We fill the Delay Repay form, you only press Submit.</span>
   <span id="mode" class="badge"></span>
 </header>
 <main>
-  <section class="card" id="journeyCard">
-    <h2>Your commute</h2>
-    <div class="row">
-      <div class="big" id="route">…</div>
+  <!-- Left: the assistant (voice first, chat second) -->
+  <section class="card" id="assistant">
+    <h2>Your assistant</h2>
+    <div class="talk">
+      <button id="talkBtn" aria-label="Talk to DelayBack">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+        <span id="talkLabel">Talk to DelayBack</span>
+      </button>
+      <div id="talkState">Press to talk. Your microphone is only used during the call.</div>
     </div>
-    <div class="muted" id="journeyMeta"></div>
-    <div class="actions"><button id="checkBtn">Check now</button></div>
-  </section>
-
-  <section class="card hidden" id="delayCard">
-    <h2>Delay check</h2>
-    <div id="delayBody"></div>
-    <div class="actions hidden" id="decideActions">
-      <button id="yesBtn">Yes, fill the claim for me</button>
-      <button class="secondary" id="noBtn">No thanks</button>
+    <div id="transcript" aria-live="polite"></div>
+    <div class="chatbar">
+      <input id="chatInput" placeholder="Prefer typing? Write a message…" autocomplete="off">
+      <button id="sendBtn">Send</button>
     </div>
-    <div id="voice"></div>
+    <div class="quick">
+      <button class="secondary" id="quickYes">Yes</button>
+      <button class="secondary" id="quickNo">No</button>
+      <button class="secondary" id="quickCheck">Check my train</button>
+    </div>
   </section>
 
-  <section class="card hidden" id="claimCard">
-    <h2>Claim form</h2>
-    <div id="claimBody"></div>
-    <div class="actions" id="claimActions"></div>
-  </section>
+  <!-- Right: what is happening -->
+  <div class="col">
+    <section class="card" id="journeyCard">
+      <h2>Your commute</h2>
+      <div class="big" id="route" style="font-size:22px">…</div>
+      <div class="muted" id="journeyMeta"></div>
+      <div class="actions"><button class="secondary" id="checkBtn">Check now</button></div>
+    </section>
 
-  <section class="card">
-    <h2>Claim history</h2>
-    <table><thead><tr><th>Date</th><th>Delay</th><th>Owed</th><th>Status</th></tr></thead><tbody id="history"></tbody></table>
-  </section>
+    <section class="card hidden" id="delayCard">
+      <h2>Delay check</h2>
+      <div id="delayBody"></div>
+      <div class="actions hidden" id="decideActions">
+        <button id="yesBtn">Yes, fill the claim for me</button>
+        <button class="secondary" id="noBtn">No thanks</button>
+      </div>
+      <div id="voice"></div>
+    </section>
+
+    <section class="card hidden" id="claimCard">
+      <h2>Claim form</h2>
+      <div id="claimBody"></div>
+      <div class="actions" id="claimActions"></div>
+    </section>
+
+    <section class="card">
+      <h2>Claim history</h2>
+      <table><thead><tr><th>Date</th><th>Delay</th><th>Owed</th><th>Status</th></tr></thead><tbody id="history"></tbody></table>
+    </section>
+  </div>
 </main>
 
-<script>
+<script type="module">
 const $ = id => document.getElementById(id);
-let caseId = null, poller = null;
+let caseId = null, poller = null, state = null, voiceCfg = { mode: "browser" };
+let conv = null, convMode = null, pendingText = null, lastStatus = {};
 const STATUS_TEXT = {
   checking: "Checking live train times…", delayed: "Delayed — you can claim", not_eligible: "Nothing to claim",
   check_failed: "Check failed", filling: "Agent is filling the form…", ready_for_review: "Form filled — ready for you",
   needs_attention: "Form filled — needs your attention", fill_failed: "Agent could not fill the form",
   handed_to_user: "Handed to you to submit", declined: "Declined",
 };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function api(path, body) {
   const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
   return res.json();
 }
 
+// ---------------- status cards ----------------
 async function loadState() {
-  const s = await api("/api/state");
-  const j = s.journey;
+  state = await api("/api/state");
+  const j = state.journey;
   $("route").textContent = `${j.origin} → ${j.destination}`;
-  $("journeyMeta").textContent = `${j.operator} · ${j.scheduled_departure} on ${j.date} · ${j.ticket_type} (${j.ticket_format}) · £${j.ticket_price_gbp.toFixed(2)}`;
-  $("mode").textContent = (s.demo_mode ? "DEMO MODE" : "LIVE") + (s.live_agent ? " · H agent on" : " · H agent simulated");
-  renderHistory(s.history);
+  $("journeyMeta").textContent = `${j.operator} · ${j.scheduled_departure} on ${prettyDate(j.date)} · ${j.ticket_type} (${j.ticket_format}) · £${j.ticket_price_gbp.toFixed(2)} · ${state.profile.full_name}`;
+  $("mode").textContent = (state.demo_mode ? "DEMO MODE" : "LIVE DATA") + (state.live_agent ? " · H agent on" : " · H agent simulated");
+  renderHistory(state.history);
 }
+function prettyDate(iso) { return new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); }
 
 function renderHistory(items) {
   $("history").innerHTML = items.map(c => `<tr><td>${c.journey?.date || ""}</td><td>${c.delay ? c.delay.delay_minutes + " min" : "—"}</td>
     <td>${c.compensation ? "£" + c.compensation.amount_gbp.toFixed(2) : "—"}</td><td>${STATUS_TEXT[c.status] || c.status}</td></tr>`).join("")
     || `<tr><td colspan="4" class="muted">No claims yet</td></tr>`;
 }
-
-function watchLink(url, label) { return url ? `<a class="btn" href="${url}" target="_blank" rel="noopener">${label}</a>` : ""; }
+function watchLink(url, label, id) { return url ? `<a class="btn" ${id ? `id="${id}"` : ""} href="${url}" target="_blank" rel="noopener">${label}</a>` : ""; }
 
 function render(c) {
   const busy = ["checking", "filling"].includes(c.status);
@@ -108,13 +155,12 @@ function render(c) {
     $("delayBody").innerHTML = `<div class="row"><div class="big ${d.delay_minutes >= 15 ? "warn" : "ok"}">${d.delay_minutes} min late</div>
       <div>Due ${d.scheduled_arrival} · arrived ${d.actual_arrival || "—"}</div></div>
       <p>${comp.eligible ? `You're owed about <b>£${comp.amount_gbp.toFixed(2)}</b> (${comp.percent}% of your ticket). ${comp.days_left_to_claim} days left to claim.` : "Not eligible for Delay Repay."}</p>
-      <div class="muted">Source: ${c.delay_source === "live" ? "H agent on Realtime Trains" : "demo data"}</div>`;
+      <div class="muted">Source: ${c.delay_source === "live" ? `H agent read it live on <a href="${d.source_url}" target="_blank" rel="noopener">Realtime Trains</a>` : c.delay_source === "demo-fallback" ? "saved copy (live check failed)" : "saved demo copy"}</div>`;
   } else {
     $("delayBody").innerHTML = `<span class="status">${busy ? '<span class="spinner"></span>' : ""}${STATUS_TEXT[c.status] || c.status}</span>
       ${c.check_view_url ? " " + watchLink(c.check_view_url, "Watch the agent") : ""}${c.error ? `<p class="bad">${c.error}</p>` : ""}`;
   }
   $("decideActions").classList.toggle("hidden", c.status !== "delayed");
-  if (c.status === "delayed") window.dispatchEvent(new CustomEvent("delay-detected", { detail: c }));
 
   const claimStates = ["filling", "ready_for_review", "needs_attention", "fill_failed", "handed_to_user"];
   $("claimCard").classList.toggle("hidden", !claimStates.includes(c.status));
@@ -131,87 +177,171 @@ function render(c) {
     if (c.error) html += `<p class="bad">${c.error}</p>`;
     html += `<p class="muted">DelayBack never submits a claim. You check the form and press Submit yourself.</p>`;
     $("claimBody").innerHTML = html;
-    let actions = watchLink(c.agent_view_url, c.status === "filling" ? "Watch the agent live" : "Open the filled form");
+    let actions = watchLink(c.agent_view_url, c.status === "filling" ? "Watch the agent live" : "Open the filled form", "openFormLink");
     if (["ready_for_review", "needs_attention"].includes(c.status)) actions += ` <button id="approveBtn">Looks good — I'll submit it</button>`;
     if (c.fill_mode === "simulated") actions += ` <span class="muted">(simulated: no HAI_API_KEY)</span>`;
     $("claimActions").innerHTML = actions;
-    const a = $("approveBtn"); if (a) a.onclick = () => act("/approve");
+    const a = $("approveBtn");
+    if (a) a.onclick = () => {
+      const tab = c.agent_view_url ? window.open(c.agent_view_url, "_blank") : null;  // inside the click, so not blocked
+      if (tab) tab.opener = null;
+      act("/approve");
+    };
   }
+  notifyTransitions(c);
   if (!busy) { clearInterval(poller); poller = null; $("checkBtn").disabled = false; loadState(); }
 }
 
-async function poll() { if (caseId) render(await api(`/status/${caseId}`)); }
+async function poll() { if (caseId) { const c = await api(`/status/${caseId}`); render(c); return c; } }
 function startPolling() { clearInterval(poller); poller = setInterval(poll, 2000); poll(); }
+async function act(path) { try { await api(path, { id: caseId }); startPolling(); } catch (e) { addMsg("app", e.message); } }
+async function startCheck() { $("checkBtn").disabled = true; $("claimCard").classList.add("hidden"); const r = await api("/check", {}); caseId = r.id; startPolling(); return r.id; }
 
-async function act(path) {
-  try { await api(path, { id: caseId }); startPolling(); } catch (e) { alert(e.message); }
-}
-
-$("checkBtn").onclick = async () => {
-  $("checkBtn").disabled = true; $("claimCard").classList.add("hidden");
-  const r = await api("/check", {}); caseId = r.id; startPolling();
-};
-$("yesBtn").onclick = () => act("/claim");
-$("noBtn").onclick = () => act("/decline");
-
-// Used by the voice agent (step 5): approve_claim / decline_claim client tools call these.
-window.DelayBack = { approve: () => act("/claim"), decline: () => act("/decline"), currentCase: () => caseId };
-loadState();
-
-// ---- Voice (step 5). Modes from /api/voice-config: ElevenLabs agent, ElevenLabs TTS, or the browser's own voice.
-let voiceCfg = { mode: "browser" }, announced = new Set();
-api("/api/voice-config").then(c => voiceCfg = c).catch(() => {});
-
-function announcement(c) {
-  const j = c.journey, d = c.delay, comp = c.compensation;
-  return `Your ${j.scheduled_departure} from ${j.origin} arrived ${d.delay_minutes} minutes late. ` +
-         `You're owed about ${comp.amount_gbp.toFixed(2)} pounds. Shall I fill in the claim for you?`;
-}
-
-function mountVoiceAgent(c) {
-  const j = c.journey, d = c.delay, comp = c.compensation;
-  const vars = { origin: j.origin, destination: j.destination, departure_time: j.scheduled_departure,
-                 delay_minutes: String(d.delay_minutes), amount_gbp: comp.amount_gbp.toFixed(2), case_id: c.id };
-  $("voice").innerHTML = "";
-  const el = document.createElement("elevenlabs-convai");
-  el.setAttribute("agent-id", voiceCfg.agent_id);
-  el.setAttribute("dynamic-variables", JSON.stringify(vars));
-  el.addEventListener("elevenlabs-convai:call", (event) => {
-    event.detail.config.clientTools = {
-      approve_claim: async () => { await window.DelayBack.approve(); return "OK, the agent is filling the claim form now. The user will check it and press Submit."; },
-      decline_claim: async () => { await window.DelayBack.decline(); return "OK, no claim."; },
-    };
-  });
-  $("voice").appendChild(el);
-  if (!document.getElementById("convai-script")) {
-    const s = document.createElement("script");
-    s.id = "convai-script"; s.src = "https://unpkg.com/@elevenlabs/convai-widget-embed"; s.async = true;
-    document.body.appendChild(s);
+function summarise(c) {
+  if (!c) return "No check has been run yet.";
+  const j = c.journey || {}, d = c.delay, comp = c.compensation, f = c.form;
+  switch (c.status) {
+    case "checking": return "The delay check is still running on Realtime Trains.";
+    case "check_failed": return `The delay check failed: ${c.error}`;
+    case "not_eligible": return `The ${j.scheduled_departure} from ${j.origin} on ${j.date} was ${d.delay_minutes} minutes late (due ${d.scheduled_arrival}, arrived ${d.actual_arrival}). That is not enough for Delay Repay.`;
+    case "delayed": return `The ${j.scheduled_departure} from ${j.origin} on ${j.date} was due at ${d.scheduled_arrival} and arrived at ${d.actual_arrival}: ${d.delay_minutes} minutes late. Eligible for ${comp.percent}% of the £${j.ticket_price_gbp} ticket, about £${comp.amount_gbp.toFixed(2)}. ${comp.days_left_to_claim} days left to claim. Source: ${c.delay_source === "live" ? "live Realtime Trains data" : "saved copy"}.`;
+    case "filling": return "The agent is filling in the Greater Anglia claim form right now. It takes a few minutes. The live view is on screen.";
+    case "ready_for_review": case "needs_attention":
+      return `The form is filled and stopped on the ${f.current_step} page, before Submit. Compensation: ${f.compensation_method || "not chosen"}. Left for the user: ${f.left_for_user.join("; ") || "press Submit"}.${f.blocker ? " Blocker: " + f.blocker : ""}`;
+    case "fill_failed": return `The agent could not fill the form: ${c.error}`;
+    case "handed_to_user": return "The filled form has been handed to the user to check and submit.";
+    case "declined": return "The user declined this claim.";
+    default: return `Status: ${c.status}`;
   }
 }
 
+// When the form becomes ready (it takes minutes), tell the user even if they stopped talking.
+function notifyTransitions(c) {
+  const prev = lastStatus[c.id]; lastStatus[c.id] = c.status;
+  if (!prev || prev === c.status) return;
+  if (["ready_for_review", "needs_attention", "fill_failed"].includes(c.status)) {
+    const text = summarise(c);
+    if (conv) { addMsg("app", "Form update sent to the assistant"); try { conv.sendUserMessage("[App update] " + text + " Ask the user if they want to open it."); } catch (e) {} }
+    else { addMsg("app", text); speak(c.status === "fill_failed" ? "Sorry, the agent could not fill the form." : "Your claim form is filled. Open it, check it, and press Submit yourself."); }
+  }
+}
+
+// ---------------- client tools (the voice agent calls these) ----------------
+const clientTools = {
+  check_delay: async () => {
+    const id = await startCheck();
+    for (let i = 0; i < 55; i++) { await sleep(2000); const c = await api(`/status/${id}`); if (c.status !== "checking") return summarise(c); }
+    return "Still checking. Tell the user it needs a few more seconds, then call get_status.";
+  },
+  approve_claim: async () => {
+    if (!caseId) return "No delay has been checked yet. Call check_delay first.";
+    const c = await api(`/status/${caseId}`);
+    if (c.status !== "delayed") return `Cannot start a claim: ${summarise(c)}`;
+    await api("/claim", { id: caseId }); startPolling();
+    return "Started. The agent is now filling in the real Greater Anglia form. It takes a few minutes; the live view is on screen. The app will send an [App update] when it is ready.";
+  },
+  decline_claim: async () => { if (caseId) { await api("/decline", { id: caseId }); startPolling(); } return "OK, no claim."; },
+  get_status: async () => summarise(caseId ? await api(`/status/${caseId}`) : null),
+  open_filled_form: async () => {
+    const c = caseId ? await api(`/status/${caseId}`) : null;
+    if (!c || !c.agent_view_url) return "There is no filled form to open yet.";
+    const tab = window.open(c.agent_view_url, "_blank");
+    if (tab) { tab.opener = null; return "Opened the filled form in a new tab."; }
+    const link = $("openFormLink"); if (link) { link.classList.add("highlight"); link.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    return "The browser blocked the new tab. Ask the user to click the highlighted 'Open the filled form' button.";
+  },
+  get_claim_history: async () => (await api("/ask", { question: "Summarise my Delay Repay claims so far." })).answer,
+};
+
+// ---------------- conversation (voice first, text second) ----------------
+function addMsg(role, text) {
+  if (!text || !text.trim()) return;
+  const el = document.createElement("div"); el.className = `msg ${role}`; el.textContent = text;
+  $("transcript").appendChild(el); $("transcript").scrollTop = $("transcript").scrollHeight;
+}
+function setTalkUI(live, label, stateText) {
+  $("talkBtn").classList.toggle("live", live); $("talkBtn").classList.toggle("pulse", live);
+  $("talkLabel").textContent = label; $("talkState").textContent = stateText;
+}
+function dynamicVariables() {
+  const j = state.journey;
+  return { passenger_name: state.profile.full_name.split(" ")[0], origin: j.origin, destination: j.destination,
+           departure_time: j.scheduled_departure, journey_date: prettyDate(j.date) };
+}
+
+async function startConversation(textOnly) {
+  if (voiceCfg.mode !== "agent") { addMsg("app", "Voice assistant is off (set USE_ELEVENLABS and ELEVENLABS_AGENT_ID). Use the buttons instead."); return null; }
+  const { Conversation } = await import("/static/vendor/elevenlabs-client.js");
+  setTalkUI(true, textOnly ? "End chat" : "End call", "Connecting…");
+  const options = {
+    agentId: voiceCfg.agent_id,
+    dynamicVariables: dynamicVariables(),
+    clientTools,
+    onConnect: () => {
+      setTalkUI(true, textOnly ? "End chat" : "End call", textOnly ? "Chatting by text" : "Listening…");
+      if (pendingText) { const t = pendingText; pendingText = null; setTimeout(() => conv && conv.sendUserMessage(t), 400); }
+    },
+    onDisconnect: () => { conv = null; convMode = null; setTalkUI(false, "Talk to DelayBack", "Call ended. Press to talk again, or type below."); },
+    onError: (m) => addMsg("app", "Assistant error: " + m),
+    onMessage: (m) => { if (!(m.message || "").startsWith("[App update]")) addMsg((m.role || m.source) === "user" ? "user" : "ai", m.message); },
+    onModeChange: ({ mode }) => { if (!textOnly) $("talkState").textContent = mode === "speaking" ? "DelayBack is speaking…" : "Listening…"; },
+  };
+  if (textOnly) { options.textOnly = true; options.overrides = { conversation: { textOnly: true } }; }
+  try {
+    if (!textOnly) await navigator.mediaDevices.getUserMedia({ audio: true });
+    conv = await Conversation.startSession(options); convMode = textOnly ? "text" : "voice";
+    return conv;
+  } catch (e) {
+    conv = null; setTalkUI(false, "Talk to DelayBack", "Could not start: " + (e.message || e));
+    return null;
+  }
+}
+
+$("talkBtn").onclick = async () => {
+  if (conv) { await conv.endSession(); return; }
+  await startConversation(false);
+};
+async function sendText(text) {
+  if (!text) return;
+  addMsg("user", text);
+  if (conv) { conv.sendUserMessage(text); return; }
+  if (voiceCfg.mode !== "agent") return fallbackIntent(text);
+  pendingText = text; await startConversation(true);
+}
+// Without the voice agent, Yes/No/Check still work through the API directly.
+async function fallbackIntent(text) {
+  const t = text.toLowerCase();
+  if (/check|late|delay/.test(t)) return clientTools.check_delay().then(r => addMsg("app", r));
+  if (/^y|yes|go ahead|please/.test(t)) return clientTools.approve_claim().then(r => addMsg("app", r));
+  if (/^n|no/.test(t)) return clientTools.decline_claim().then(r => addMsg("app", r));
+  addMsg("app", "Voice assistant is off. Try: check my train, yes, or no.");
+}
+$("sendBtn").onclick = () => { const v = $("chatInput").value.trim(); $("chatInput").value = ""; sendText(v); };
+$("chatInput").onkeydown = (e) => { if (e.key === "Enter") $("sendBtn").onclick(); };
+$("quickYes").onclick = () => sendText("Yes, please go ahead.");
+$("quickNo").onclick = () => sendText("No, thanks.");
+$("quickCheck").onclick = () => sendText("Can you check my train?");
+
+// Classic buttons on the cards still work (second way to interact).
+$("checkBtn").onclick = () => startCheck();
+$("yesBtn").onclick = () => conv ? sendText("Yes, please go ahead.") : act("/claim");
+$("noBtn").onclick = () => conv ? sendText("No, thanks.") : act("/decline");
+
+// ---------------- fallback voice (used only when not in a call) ----------------
 async function speak(text) {
   if (voiceCfg.mode === "tts") {
     try {
       const r = await fetch("/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-      if (r.ok) { const a = new Audio(URL.createObjectURL(await r.blob())); await a.play(); return; }
-    } catch (e) { /* fall through to the browser voice */ }
+      if (r.ok) { await new Audio(URL.createObjectURL(await r.blob())).play(); return; }
+    } catch (e) { /* fall through */ }
   }
-  if ("speechSynthesis" in window) {
-    const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; speechSynthesis.cancel(); speechSynthesis.speak(u);
-  }
+  if ("speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; speechSynthesis.cancel(); speechSynthesis.speak(u); }
 }
 
-window.addEventListener("delay-detected", (e) => {
-  const c = e.detail;
-  if (announced.has(c.id)) return;
-  announced.add(c.id);
-  if (voiceCfg.mode === "agent") return mountVoiceAgent(c);
-  const text = announcement(c);
-  $("voice").innerHTML = `<p class="muted">🔊 “${text}” <button class="secondary" id="replay">Play again</button></p>`;
-  $("replay").onclick = () => speak(text);
-  speak(text);
-});
+voiceCfg = await api("/api/voice-config").catch(() => ({ mode: "browser" }));
+await loadState();
+if (voiceCfg.mode !== "agent") $("talkState").textContent = "Voice assistant is off. Use Check my train / Yes / No.";
+addMsg("app", "Press the green button and say hello, or type below.");
 </script>
 </body>
 </html>

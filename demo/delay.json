@@ -2,10 +2,10 @@
   "train_found": true,
   "origin": "Colchester",
   "destination": "London Liverpool Street",
-  "scheduled_departure": "08:02",
-  "scheduled_arrival": "08:58",
-  "actual_arrival": "09:32",
-  "delay_minutes": 34,
+  "scheduled_departure": "20:00",
+  "scheduled_arrival": "20:47",
+  "actual_arrival": "21:11",
+  "delay_minutes": 24,
   "cancelled": false,
-  "source_url": "demo/delay.json (DEMO_MODE)"
+  "source_url": "https://www.realtimetrains.co.uk/service/gb-nr:P67163/2026-11-16/detailed (saved copy, used only if the live check fails)"
 }

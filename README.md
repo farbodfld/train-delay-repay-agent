@@ -11,6 +11,9 @@ UK rail passengers are owed money every time a train is 15+ minutes late (Delay 
 - there is no API, so nothing can claim for you. Only a human, or a computer-use agent, can fill these forms.
 
 ## The solution
+DelayBack is **voice first**: you press one button and talk to it (ElevenLabs). If you prefer, you can type to the same
+assistant or tap Yes / No. Behind the scenes it uses H computer-use agents for everything else.
+
 1. **Spot it first.** An H agent checks the user's saved commute on Realtime Trains and reads the scheduled vs actual
    arrival (structured output).
 2. **Tell the user.** The page (and an ElevenLabs voice agent) says: *"Your 08:02 from Colchester arrived 34 minutes
@@ -28,7 +31,7 @@ UK rail passengers are owed money every time a train is 15+ minutes late (Delay 
 |---|---|---|
 | **H Agents API** (`hai-agents`) | `agents/` | `h/web-surfer-flash` agents: delay detection (`answer_schema` → `DelayCheck`), form filling (`answer_schema` → `ClaimFormResult`), `start_session` + `agent_view_url` for the live view, `idle_timeout_s` so the filled form stays open for the user, `session_files.write_file` to give the agent the e-ticket image, `send_message` to steer. |
 | **H custom tools** | `backend/tools.py` | `get_user_profile()` and `get_journey(journey_id)`: the agent asks our backend for data instead of getting a giant prompt. |
-| **ElevenLabs** | `frontend/index.html`, `/tts` | Conversational Agent widget announces the delay and asks for approval; client tools `approve_claim` / `decline_claim` call our API. Fallback: ElevenLabs TTS, then the browser's voice. |
+| **ElevenLabs** | `frontend/index.html`, `infra/setup_elevenlabs_agent.py` | The main interface. A Conversational Agent (voice, or text-only chat with the same agent via `@elevenlabs/client`) drives the whole flow with client tools: `check_delay`, `approve_claim`, `decline_claim`, `get_status`, `open_filled_form`, `get_claim_history`. When the form is ready, the app sends the agent an update and it tells the user. `setup_elevenlabs_agent.py` configures the prompt, first message and tools through the API. |
 | **Cognee** | `memory/cognee_memory.py` | Knowledge-graph memory of profile, journeys and claim events; `/ask` answers questions about past claims. |
 | **AWS** | `Dockerfile`, `infra/DEPLOY_AWS.md` | Docker image on ECR, served by AWS App Runner (eu-west-2). |
 
