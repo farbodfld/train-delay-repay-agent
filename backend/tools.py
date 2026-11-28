@@ -9,6 +9,7 @@ def get_user_profile() -> dict:
     return store.get_profile()
 
 
+
 def get_journey(journey_id: str) -> dict:
     """Return one saved journey by id: operator, origin, destination, date (YYYY-MM-DD), scheduled departure and
     arrival, delay minutes, ticket type, ticket format, unique ticket reference, ticket price in GBP, payment method."""

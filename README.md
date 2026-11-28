@@ -1,8 +1,11 @@
-# DelayBack 🚆💷
+# Train-Delay Repay agent 🚆💷
 
 **Your train was late. DelayBack notices, tells you, and fills in the Delay Repay claim for you. You only check it and press Submit.**
 
 Built at the H Company Computer Use Agents Hackathon, London, 28 Nov 2026.
+
+## Demo video
+[![DelayBack demo video](https://img.youtube.com/vi/AWagMK8XDeg/maxresdefault.jpg)](https://youtu.be/AWagMK8XDeg)
 
 ## The problem
 UK rail passengers are owed money every time a train is 15+ minutes late (Delay Repay), but most never claim:
@@ -73,3 +76,5 @@ See [`infra/DEPLOY_AWS.md`](infra/DEPLOY_AWS.md) (Docker → ECR → App Runner)
 No login; 5 steps; postcode lookup; the e-ticket "Unique Ticket Reference" must be 2 letters + 9 characters;
 a ticket image is required; reCAPTCHA sits only on the last page next to Submit, which is exactly where the
 human takes over.
+
+
